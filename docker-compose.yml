@@ -1,0 +1,142 @@
+# Enterprise network lab: HQ + Branch over a WireGuard VPN, OSPF, central DHCP/DNS, NAT, ACLs.
+# Each Docker network is one VLAN / broadcast domain. Docker masquerading is off and no node
+# routes to the Docker gateway, so the only way in or out is through the lab routers.
+name: netlab
+
+x-node: &node
+  image: netlab-node:latest
+  volumes: ["./configs:/lab:ro"]
+  cap_add: [NET_ADMIN, NET_RAW]
+
+x-router: &router
+  <<: *node
+  cap_add: [NET_ADMIN, NET_RAW, SYS_ADMIN]
+  sysctls:
+    net.ipv4.ip_forward: 1
+    net.ipv4.conf.all.rp_filter: 0
+    net.ipv4.conf.default.rp_filter: 0
+  volumes: ["./configs:/lab:ro", "wgkeys:/keys"]
+  command: ["/lab/scripts/router.sh"]
+
+services:
+  build-node:
+    image: netlab-node:latest
+    build: images/node
+    command: ["true"]
+    profiles: ["build"]
+
+  isp:
+    <<: *node
+    hostname: isp
+    sysctls: { net.ipv4.ip_forward: 1 }
+    command: ["/lab/scripts/isp.sh"]
+    networks:
+      hq-wan: { ipv4_address: 203.0.113.1 }
+      br-wan: { ipv4_address: 198.51.100.1 }
+      internet: { ipv4_address: 192.0.2.1 }
+
+  inet-web:
+    <<: *node
+    hostname: www-example
+    environment: { SERVICE: inet, GATEWAY: 192.0.2.1 }
+    command: ["/lab/scripts/server.sh"]
+    networks:
+      internet: { ipv4_address: 192.0.2.10 }
+
+  r-hq:
+    <<: *router
+    hostname: r-hq
+    environment:
+      ROLE: hq
+      PEER_ROLE: br
+      WAN_IP: 203.0.113.2
+      ISP_GW: 203.0.113.1
+      PEER_ENDPOINT: 198.51.100.2
+      WG_ADDR: 10.10.1.241/30
+      LAN_IPS: "10.10.0.1 10.10.1.129"
+      DHCP_SERVER: 10.10.1.194
+      NAT_SRC: 10.10.0.0/22
+    networks:
+      hq-wan: { ipv4_address: 203.0.113.2 }
+      hq-staff: { ipv4_address: 10.10.0.1 }
+      hq-guest: { ipv4_address: 10.10.1.129 }
+      hq-servers: { ipv4_address: 10.10.1.193 }
+
+  r-br:
+    <<: *router
+    hostname: r-br
+    environment:
+      ROLE: br
+      PEER_ROLE: hq
+      WAN_IP: 198.51.100.2
+      ISP_GW: 198.51.100.1
+      PEER_ENDPOINT: 203.0.113.2
+      WG_ADDR: 10.10.1.242/30
+      LAN_IPS: "10.10.1.1"
+      DHCP_SERVER: 10.10.1.194
+      NAT_SRC: 10.10.1.0/25
+    networks:
+      br-wan: { ipv4_address: 198.51.100.2 }
+      br-staff: { ipv4_address: 10.10.1.1 }
+
+  dns01:
+    <<: *node
+    hostname: dns01
+    environment: { SERVICE: dns, GATEWAY: 10.10.1.193 }
+    command: ["/lab/scripts/server.sh"]
+    networks:
+      hq-servers: { ipv4_address: 10.10.1.194 }
+
+  web01:
+    <<: *node
+    hostname: web01
+    environment: { SERVICE: web, GATEWAY: 10.10.1.193 }
+    command: ["/lab/scripts/server.sh"]
+    networks:
+      hq-servers: { ipv4_address: 10.10.1.195 }
+
+  pc-hq1:
+    <<: *node
+    hostname: pc-hq1
+    command: ["/lab/scripts/client.sh"]
+    networks: [hq-staff]
+
+  pc-hq2:
+    <<: *node
+    hostname: pc-hq2
+    command: ["/lab/scripts/client.sh"]
+    networks: [hq-staff]
+
+  pc-guest:
+    <<: *node
+    hostname: pc-guest
+    command: ["/lab/scripts/client.sh"]
+    networks: [hq-guest]
+
+  pc-br1:
+    <<: *node
+    hostname: pc-br1
+    command: ["/lab/scripts/client.sh"]
+    networks: [br-staff]
+
+  attacker:
+    <<: *node
+    hostname: attacker
+    command: ["/lab/scripts/client.sh"]
+    networks: [hq-staff]
+
+volumes:
+  wgkeys:
+
+x-isolated: &isolated
+  driver_opts:
+    com.docker.network.bridge.enable_ip_masquerade: "false"
+
+networks:
+  hq-staff:   { <<: *isolated, ipam: { config: [{ subnet: 10.10.0.0/24,   gateway: 10.10.0.254,   ip_range: 10.10.0.240/29 }] } }
+  hq-guest:   { <<: *isolated, ipam: { config: [{ subnet: 10.10.1.128/26, gateway: 10.10.1.190,   ip_range: 10.10.1.176/29 }] } }
+  hq-servers: { <<: *isolated, ipam: { config: [{ subnet: 10.10.1.192/27, gateway: 10.10.1.222 }] } }
+  br-staff:   { <<: *isolated, ipam: { config: [{ subnet: 10.10.1.0/25,   gateway: 10.10.1.126,   ip_range: 10.10.1.112/29 }] } }
+  hq-wan:     { <<: *isolated, ipam: { config: [{ subnet: 203.0.113.0/29, gateway: 203.0.113.6 }] } }
+  br-wan:     { <<: *isolated, ipam: { config: [{ subnet: 198.51.100.0/29, gateway: 198.51.100.6 }] } }
+  internet:   { <<: *isolated, ipam: { config: [{ subnet: 192.0.2.0/24,   gateway: 192.0.2.254 }] } }
