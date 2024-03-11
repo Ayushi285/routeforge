@@ -1,0 +1,57 @@
+! ===== SW-HQ (Catalyst 2960) =====
+hostname SW-HQ
+vlan 10
+ name HQ-Staff
+vlan 20
+ name HQ-Servers
+vlan 30
+ name HQ-Guest
+vlan 99
+ name Mgmt
+vlan 999
+ name Blackhole
+!
+interface GigabitEthernet0/1
+ description TRUNK to R-HQ
+ switchport mode trunk
+ switchport trunk allowed vlan 10,20,30,99
+ switchport trunk native vlan 999
+!
+interface range FastEthernet0/1 - 10
+ description Staff PCs
+ switchport mode access
+ switchport access vlan 10
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+!
+interface range FastEthernet0/11 - 14
+ description Servers
+ switchport mode access
+ switchport access vlan 20
+ spanning-tree portfast
+!
+interface range FastEthernet0/15 - 20
+ description Guest access points
+ switchport mode access
+ switchport access vlan 30
+ spanning-tree portfast
+!
+interface range FastEthernet0/21 - 24
+ description Unused ports, shut and parked
+ switchport mode access
+ switchport access vlan 999
+ shutdown
+!
+interface Vlan99
+ ip address 10.10.1.226 255.255.255.240
+ip default-gateway 10.10.1.225
+! Protect against the ARP spoofing shown in captures/08-arp-spoofing.pcap
+ip dhcp snooping
+ip dhcp snooping vlan 10,30
+interface GigabitEthernet0/1
+ ip dhcp snooping trust
+ip arp inspection vlan 10,30
+end

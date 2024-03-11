@@ -1,0 +1,91 @@
+! ===== R-HQ (Cisco ISR 4331 / 2911 in Packet Tracer) =====
+! Router on a stick for VLAN 10/20/30/99, OSPF, DHCP helper, PAT, guest ACL, IPsec to branch.
+hostname R-HQ
+no ip domain-lookup
+ip domain-name corp.lab
+!
+interface GigabitEthernet0/0
+ description TRUNK to SW-HQ
+ no shutdown
+interface GigabitEthernet0/0.10
+ description VLAN10 HQ-Staff
+ encapsulation dot1Q 10
+ ip address 10.10.0.1 255.255.255.0
+ ip helper-address 10.10.1.194
+ ip nat inside
+interface GigabitEthernet0/0.20
+ description VLAN20 HQ-Servers
+ encapsulation dot1Q 20
+ ip address 10.10.1.193 255.255.255.224
+ ip nat inside
+interface GigabitEthernet0/0.30
+ description VLAN30 HQ-Guest
+ encapsulation dot1Q 30
+ ip address 10.10.1.129 255.255.255.192
+ ip helper-address 10.10.1.194
+ ip access-group ACL_GUEST in
+ ip nat inside
+interface GigabitEthernet0/0.99
+ description VLAN99 Mgmt
+ encapsulation dot1Q 99
+ ip address 10.10.1.225 255.255.255.240
+!
+interface GigabitEthernet0/1
+ description WAN to ISP
+ ip address 203.0.113.2 255.255.255.248
+ ip nat outside
+ crypto map VPN-MAP
+ no shutdown
+!
+! --- Guest: DNS and internet only
+ip access-list extended ACL_GUEST
+ permit udp 10.10.1.128 0.0.0.63 host 10.10.1.194 eq domain
+ permit tcp 10.10.1.128 0.0.0.63 host 10.10.1.194 eq domain
+ permit udp any any eq bootps
+ deny   ip 10.10.1.128 0.0.0.63 10.10.0.0 0.0.3.255
+ permit ip 10.10.1.128 0.0.0.63 any
+!
+! --- PAT, but do not NAT traffic going into the VPN
+ip access-list extended NAT_INSIDE
+ deny   ip 10.10.0.0 0.0.3.255 10.10.1.0 0.0.0.127
+ permit ip 10.10.0.0 0.0.3.255 any
+ip nat inside source list NAT_INSIDE interface GigabitEthernet0/1 overload
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+!
+! --- Site to site IPsec (the Docker lab uses WireGuard for the same role)
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+crypto isakmp key LAB-PSK-CHANGE-ME address 198.51.100.2
+crypto ipsec transform-set TS esp-aes 256 esp-sha256-hmac
+ mode tunnel
+ip access-list extended VPN_TRAFFIC
+ permit ip 10.10.0.0 0.0.3.255 10.10.1.0 0.0.0.127
+crypto map VPN-MAP 10 ipsec-isakmp
+ set peer 198.51.100.2
+ set transform-set TS
+ match address VPN_TRAFFIC
+!
+! --- OSPF (in Packet Tracer run it over a GRE tunnel or the WAN; Docker lab runs it over wg0)
+interface Tunnel0
+ ip address 10.10.1.241 255.255.255.252
+ tunnel source GigabitEthernet0/1
+ tunnel destination 198.51.100.2
+router ospf 1
+ router-id 10.10.1.241
+ passive-interface default
+ no passive-interface Tunnel0
+ network 10.10.0.0 0.0.0.255 area 0
+ network 10.10.1.128 0.0.0.63 area 0
+ network 10.10.1.192 0.0.0.31 area 0
+ network 10.10.1.240 0.0.0.3 area 0
+!
+line vty 0 4
+ transport input ssh
+ login local
+username admin privilege 15 secret LAB-CHANGE-ME
+crypto key generate rsa modulus 2048
+ip ssh version 2
+end

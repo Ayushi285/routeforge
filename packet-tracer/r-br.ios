@@ -1,0 +1,43 @@
+! ===== R-BR (branch) =====
+hostname R-BR
+interface GigabitEthernet0/0
+ description LAN VLAN50 BR-Staff
+ ip address 10.10.1.1 255.255.255.128
+ ip helper-address 10.10.1.194
+ ip nat inside
+ no shutdown
+interface GigabitEthernet0/1
+ description WAN to ISP
+ ip address 198.51.100.2 255.255.255.248
+ ip nat outside
+ crypto map VPN-MAP
+ no shutdown
+ip access-list extended NAT_INSIDE
+ deny   ip 10.10.1.0 0.0.0.127 10.10.0.0 0.0.3.255
+ permit ip 10.10.1.0 0.0.0.127 any
+ip nat inside source list NAT_INSIDE interface GigabitEthernet0/1 overload
+ip route 0.0.0.0 0.0.0.0 198.51.100.1
+crypto isakmp policy 10
+ encryption aes 256
+ hash sha256
+ authentication pre-share
+ group 14
+crypto isakmp key LAB-PSK-CHANGE-ME address 203.0.113.2
+crypto ipsec transform-set TS esp-aes 256 esp-sha256-hmac
+ip access-list extended VPN_TRAFFIC
+ permit ip 10.10.1.0 0.0.0.127 10.10.0.0 0.0.3.255
+crypto map VPN-MAP 10 ipsec-isakmp
+ set peer 203.0.113.2
+ set transform-set TS
+ match address VPN_TRAFFIC
+interface Tunnel0
+ ip address 10.10.1.242 255.255.255.252
+ tunnel source GigabitEthernet0/1
+ tunnel destination 203.0.113.2
+router ospf 1
+ router-id 10.10.1.242
+ passive-interface default
+ no passive-interface Tunnel0
+ network 10.10.1.0 0.0.0.127 area 0
+ network 10.10.1.240 0.0.0.3 area 0
+end
