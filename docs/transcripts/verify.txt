@@ -1,0 +1,18 @@
+$ python3 labctl.py verify
+Check                                         From      Result   Verdict
+--------------------------------------------------------------------------
+HQ PC reaches its default gateway             pc-hq1    ALLOWED  PASS
+HQ PC resolves intranet.corp.lab              pc-hq1    ALLOWED  PASS
+HQ PC opens the intranet (HTTP)               pc-hq1    ALLOWED  PASS
+HQ PC reaches the internet via NAT (HTTPS)    pc-hq1    ALLOWED  PASS
+Branch PC got a lease relayed over the VPN    pc-br1    ALLOWED  PASS
+Branch PC opens the HQ intranet over the VPN  pc-br1    ALLOWED  PASS
+Branch PC reaches the internet via local NAT  pc-br1    ALLOWED  PASS
+HQ PC pings Branch PC (OSPF route)            pc-hq1    ALLOWED  PASS
+Guest uses DNS (allowed by ACL)               pc-guest  ALLOWED  PASS
+Guest reaches the internet                    pc-guest  ALLOWED  PASS
+Guest blocked from intranet (ACL)             pc-guest  BLOCKED  PASS
+Guest blocked from HQ staff VLAN (ACL)        pc-guest  BLOCKED  PASS
+OSPF adjacency HQ <-> Branch is Full          r-hq      ALLOWED  PASS
+
+13/13 checks passed

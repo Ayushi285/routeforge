@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>CorpLab topology</title>
+<style>
+html,body{margin:0;background:#070b12}
+body{padding:24px;font-family:Inter,system-ui,-apple-system,sans-serif}
+svg{display:block}
+.zone{fill:#0f1723;stroke:#2a3850;stroke-width:1.2;rx:16}
+.zlabel{fill:#7d8ba1;font:600 12px Inter,system-ui;letter-spacing:.12em;text-transform:uppercase}
+.vlan{fill:#0c121c;stroke:#1f2a3a;rx:10}
+.vname{fill:#dbe5f2;font:600 13px Inter,system-ui}
+.vnet{fill:#22d3ee;font:12px ui-monospace,Menlo,monospace}
+.dev rect{rx:10;stroke-width:1.5}
+.router rect{fill:#131d2b;stroke:#818cf8}
+.server rect{fill:#131d2b;stroke:#34d399}
+.host rect{fill:#131d2b;stroke:#38bdf8}
+.bad rect{fill:#2a1220;stroke:#ff4d6d}
+.isp rect{fill:#131d2b;stroke:#facc15}
+.dname{fill:#f1f5f9;font:600 13px Inter,system-ui}
+.dip{fill:#8ba3c0;font:11px ui-monospace,Menlo,monospace}
+.link{stroke:#3b4a63;stroke-width:2}
+.vpn{stroke:#a78bfa;stroke-width:3;stroke-dasharray:8 6;fill:none}
+.vpnlabel{fill:#c4b5fd;font:600 12px ui-monospace,Menlo,monospace}
+.tag{font:600 10px ui-monospace,Menlo,monospace}
+.title{fill:#f1f5f9;font:600 22px Inter,system-ui}
+.sub{fill:#7d8ba1;font:13px ui-monospace,Menlo,monospace}
+</style></head><body>
+<svg width="1240" height="760" viewBox="0 0 1240 760" xmlns="http://www.w3.org/2000/svg">
+  <text x="20" y="34" class="title">CorpLab enterprise network</text>
+  <text x="20" y="56" class="sub">10.10.0.0/22 VLSM · OSPF area 0 over WireGuard · central DHCP/DNS · PAT · guest ACL</text>
+
+  <!-- Internet / ISP -->
+  <rect x="400" y="80" width="440" height="140" class="zone"/>
+  <text x="416" y="102" class="zlabel">Simulated internet</text>
+  <g class="dev isp"><rect x="420" y="118" width="200" height="56"/><text x="434" y="142" class="dname">isp</text><text x="434" y="160" class="dip">203.0.113.1 · 198.51.100.1</text></g>
+  <g class="dev server"><rect x="650" y="118" width="170" height="56"/><text x="664" y="142" class="dname">www.example.com</text><text x="664" y="160" class="dip">192.0.2.10 http/https</text></g>
+  <line x1="620" y1="146" x2="650" y2="146" class="link"/>
+  <text x="506" y="202" class="dip">internet 192.0.2.0/24 · public WAN /29 per site</text>
+
+  <!-- HQ -->
+  <rect x="20" y="270" width="760" height="470" class="zone"/>
+  <text x="36" y="294" class="zlabel">HQ site</text>
+  <g class="dev router"><rect x="300" y="310" width="200" height="66"/><text x="316" y="334" class="dname">r-hq (FRR)</text><text x="316" y="352" class="dip">WAN 203.0.113.2 · wg0 .241</text><text x="316" y="367" class="dip">NAT · ACL_GUEST · dhcrelay</text></g>
+  <polyline points="490,174 490,246 400,246 400,310" fill="none" class="link"/>
+
+  <rect x="40" y="420" width="230" height="300" class="vlan"/>
+  <text x="54" y="444" class="vname">VLAN 10 · HQ-Staff</text><text x="54" y="462" class="vnet">10.10.0.0/24 gw .1</text>
+  <g class="dev host"><rect x="56" y="480" width="198" height="48"/><text x="70" y="500" class="dname">pc-hq1</text><text x="70" y="517" class="dip">DHCP .100-.200</text></g>
+  <g class="dev host"><rect x="56" y="540" width="198" height="48"/><text x="70" y="560" class="dname">pc-hq2</text><text x="70" y="577" class="dip">DHCP</text></g>
+  <g class="dev bad"><rect x="56" y="600" width="198" height="48"/><text x="70" y="620" class="dname">attacker</text><text x="70" y="637" class="dip">arpspoof demo</text></g>
+
+  <rect x="285" y="420" width="230" height="300" class="vlan"/>
+  <text x="299" y="444" class="vname">VLAN 20 · HQ-Servers</text><text x="299" y="462" class="vnet">10.10.1.192/27 gw .193</text>
+  <g class="dev server"><rect x="301" y="480" width="198" height="48"/><text x="315" y="500" class="dname">dns01</text><text x="315" y="517" class="dip">10.10.1.194 DNS + DHCP</text></g>
+  <g class="dev server"><rect x="301" y="540" width="198" height="48"/><text x="315" y="560" class="dname">web01 (intranet)</text><text x="315" y="577" class="dip">10.10.1.195 nginx</text></g>
+
+  <rect x="530" y="420" width="230" height="300" class="vlan"/>
+  <text x="544" y="444" class="vname">VLAN 30 · HQ-Guest</text><text x="544" y="462" class="vnet">10.10.1.128/26 gw .129</text>
+  <g class="dev host"><rect x="546" y="480" width="198" height="48"/><text x="560" y="500" class="dname">pc-guest</text><text x="560" y="517" class="dip">DHCP .140-.170</text></g>
+  <text x="546" y="560" class="tag" fill="#ff8a3d">ACL: DNS + internet only</text>
+  <text x="546" y="578" class="tag" fill="#ff8a3d">deny 10.10.0.0/22</text>
+
+  <line x1="350" y1="376" x2="155" y2="420" class="link"/>
+  <line x1="400" y1="376" x2="400" y2="420" class="link"/>
+  <line x1="450" y1="376" x2="645" y2="420" class="link"/>
+
+  <!-- Branch -->
+  <rect x="860" y="270" width="360" height="470" class="zone"/>
+  <text x="876" y="294" class="zlabel">Branch site</text>
+  <g class="dev router"><rect x="940" y="310" width="200" height="66"/><text x="956" y="334" class="dname">r-br (FRR)</text><text x="956" y="352" class="dip">WAN 198.51.100.2 · wg0 .242</text><text x="956" y="367" class="dip">NAT · dnsmasq relay</text></g>
+  <polyline points="560,174 560,186 860,186 860,246 1040,246 1040,310" fill="none" class="link"/>
+  <rect x="900" y="420" width="280" height="300" class="vlan"/>
+  <text x="914" y="444" class="vname">VLAN 50 · BR-Staff</text><text x="914" y="462" class="vnet">10.10.1.0/25 gw .1</text>
+  <g class="dev host"><rect x="916" y="480" width="248" height="48"/><text x="930" y="500" class="dname">pc-br1</text><text x="930" y="517" class="dip">DHCP from HQ via VPN</text></g>
+  <line x1="1040" y1="376" x2="1040" y2="420" class="link"/>
+
+  <!-- VPN -->
+  <path d="M500 343 C 640 300, 800 300, 940 343" class="vpn"/>
+  <text x="572" y="296" class="vpnlabel">WireGuard 10.10.1.240/30 · OSPF area 0</text>
+</svg>
+</body></html>
